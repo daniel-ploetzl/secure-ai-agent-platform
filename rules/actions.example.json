@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "actions": {
+    "jobs.list": {"class": "R0"},
+    "jobs.status": {"class": "R0"},
+    "jobs.submit.health_summary": {"class": "R1"},
+    "jobs.submit.health_snapshot": {"class": "R2"}
+  }
+}
