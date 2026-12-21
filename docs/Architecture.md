@@ -18,7 +18,7 @@ A private assistant that keeps working while the owner's devices are off, with t
 | Controller | Job queue, approvals, audit, system of record | No network, one local socket, peer credential check, bounded queue and message sizes |
 | Broker | Policy enforcement point between session and model | Pinned provider host and model, single tool offered, rebuilt tool calls, daily call budget, one process per connection under a CPU cap |
 | Action rules | Policy decision point | Root owned file, risk classes R0 to R3, fail closed |
-| Session | Agent harness running the framework | Container per session, no network, read only root, capabilities dropped, PID and memory limits |
+| Session | Agent harness running the framework | Rootless container per session, no network, read only root, capabilities dropped, PID and memory limits |
 | Channel adapters | Chat and terminal front ends | Pinned devices, loopback only, size limits |
 
 ## 🔁 Request paths
@@ -32,6 +32,22 @@ A private assistant that keeps working while the owner's devices are off, with t
 ## 🧪 Tolerant inside, strict at the boundary
 
 The agent framework may keep tool calls the model invented. The session proxy removes calls to tools that were not offered, and their results, before forwarding. The broker stays strict and refuses any history that names an unknown tool. The tolerant stage removes the cause of retries. The strict stage keeps the guarantee. See `src/gate/toolcalls.py`.
+
+## 🧱 Why a rootless container runtime, not a microVM
+
+The strongest isolation for an untrusted workload is a hardware backed virtual machine: a microVM (Firecracker, microsandbox) or a gVisor sandbox running in its own KVM guest. Each session would then get its own kernel, so a kernel exploit in one session would not reach another session or the host. That was the first choice evaluated, not rootless containers.
+
+It was not available here. The VPS that runs the broker and the sessions is itself a KVM guest with no `/dev/kvm`, so it cannot host nested virtual machines: a hypervisor needs hardware virtualisation extensions that a guest does not expose to what runs inside it. Common budget VPS providers, this one included, do not pass that through. The one machine in this setup with real KVM capability is a separate, dedicated server that sessions do not run on.
+
+Rootless containers are the next best isolation available without nested virtualisation, not the first choice on security grounds alone. Moving a session onto hardware with real `/dev/kvm` and a microVM runtime remains open work, costed against running a second machine continuously for it.
+
+Two properties of a container runtime matter for this design: whether the daemon that creates containers runs as root, and whether a process inside a container can reach that daemon.
+
+A conventional setup runs the container daemon as root with a root owned socket. A session that escapes its container, or a bug in the daemon's handling of a malicious image, can then reach a root owned process. A rootless runtime moves the daemon itself into an unprivileged user's namespace, with no root daemon and no root owned socket anywhere in the path from an agent session to the host.
+
+This is a narrowing of the blast radius of a container escape, not a removal of the shared kernel as an attack surface: the kernel itself is still shared between every session and the host, so a kernel vulnerability is not stopped by running rootless. It is why the controller, the broker and the credential never run inside a session: the design assumes a session can be escaped and asks what an attacker gains from that, rather than assuming the container holds.
+
+The open gap is recorded rather than hidden: a session shows no AppArmor profile in effect, because the common distribution profiles assume a root daemon. Stronger isolation (gVisor, a custom seccomp profile, an AppArmor profile written for rootless containers) is evaluated, not deployed.
 
 ## 🗺️ Planned extension (designed, not built)
 
