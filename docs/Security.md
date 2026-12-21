@@ -6,7 +6,7 @@
 |---|---|---|
 | Prompt injection | Documents, feeds, repository files, chat text | Sessions have no network and one tool. The broker allows one tool name. Only the controller approves |
 | Stolen device or token | Phone, laptop, shell history | Network ACL, bearer token, rate limit, audit log |
-| Container escape | Agent session, worker | Rootless container runtime, no capabilities, no network, resource limits. A shared kernel remains |
+| Container escape | Agent session, worker | Rootless container runtime, no capabilities, no network, resource limits. A shared kernel remains, see the rootless rationale in Architecture |
 | Credential leak | Repository, logs, prompts | Credentials injected by the service manager, readable by the broker only. Secret scanning in CI |
 | Malicious inter agent message | One agent's output feeding another | All agent output is untrusted input |
 | Provider exposure | Prompt content sent to the model API | Pinned EU endpoint. Sensitive material to a local model (planned) |
@@ -34,8 +34,9 @@ A control is only called working when a committed evidence directory shows it, w
 
 ## ⚠️ Known limitations (design level)
 
-1. Sessions share a kernel with the host. Stronger isolation such as a user space kernel is evaluated but not deployed.
-2. The egress allowlist is address based. Hostname aware filtering is planned.
-3. Root on the host can read the provider credential.
-4. One shared user identity runs several services. Separation is planned.
-5. Time boxed grants for R2 actions are designed and not built.
+1. Sessions share a kernel with the host, rootless or not. A hardware backed microVM would isolate each session's kernel, and was the first choice evaluated. It is not available on this VPS, which is itself a KVM guest with no `/dev/kvm`.
+2. No AppArmor profile applies to a rootless session today. The common distribution profiles assume a root daemon.
+3. The egress allowlist is address based. Hostname aware filtering is planned.
+4. Root on the host can read the provider credential.
+5. One shared user identity runs several services. Separation is planned.
+6. Time boxed grants for R2 actions are designed and not built.

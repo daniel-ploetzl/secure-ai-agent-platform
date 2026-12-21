@@ -1,6 +1,6 @@
 # Secure AI Agent Platform
 
-An always available private AI assistant platform, built so that **a manipulated agent cannot do harm**. The agent reasons and proposes. Deterministic code outside the agent owns authority, approvals and audit.
+An always available AI assistant platform, built so that **a manipulated agent cannot do harm**. The agent reasons and proposes. Deterministic code outside the agent owns authority, approvals and audit.
 
 This repository holds the architecture, the security design, measurements and a small runnable extract of the policy code.
 
@@ -40,11 +40,12 @@ Four roles, kept apart on purpose:
 ## 🔐 Design decisions
 
 1. **Sessions are disposable.** One rootless container per question or terminal session. No network, read only root, no capabilities, resource limits. State lives outside.
-2. **One socket out.** The session talks to a broker. The broker pins the model and the provider host, rebuilds every tool call from known fields and enforces a daily budget.
-3. **Risk classes, not trust.** Actions are R0 (read), R1 (reversible, pre approved), R2 (needs owner approval per job), R3 (never from a session). An unlisted action is denied.
-4. **Fail closed.** A missing, writable or malformed rule file denies every action.
-5. **No approval path for the agent.** The approval operation has no network or socket route. It exists only on the host console.
-6. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
+2. **Rootless by choice.** The container runtime runs as an unprivileged user, not as root. A container escape then lands in that user's namespace, not root on the host: no root owned daemon socket to reach, no privileged process to inherit from. The trade off is accepted knowingly: rootless containers still share the host kernel and an AppArmor profile does not apply to them yet (tracked as a limitation below), so this narrows the blast radius of an escape, it does not remove the shared kernel as an attack surface.
+3. **One socket out.** The session talks to a broker. The broker pins the model and the provider host, rebuilds every tool call from known fields and enforces a daily budget.
+4. **Risk classes, not trust.** Actions are R0 (read), R1 (reversible, pre approved), R2 (needs owner approval per job), R3 (never from a session). An unlisted action is denied.
+5. **Fail closed.** A missing, writable or malformed rule file denies every action.
+6. **No approval path for the agent.** The approval operation has no network or socket route. It exists only on the host console.
+7. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
 
 ## ▶️ Run the tests
 
