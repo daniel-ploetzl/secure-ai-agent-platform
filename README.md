@@ -1,0 +1,72 @@
+# Secure AI Agent Platform
+
+An always available private AI assistant platform, built so that **a manipulated agent cannot do harm**. The agent reasons and proposes. Deterministic code outside the agent owns authority, approvals and audit.
+
+This repository holds the architecture, the security design, measurements and a small runnable extract of the policy code.
+
+> **Security principle:** nothing that must hold when the agent is manipulated runs inside the agent process.
+
+## 📚 Contents
+
+| Topic | Document |
+|---|---|
+| Components and request paths | [docs/Architecture.md](docs/Architecture.md) |
+| Threats, controls and design level limitations | [docs/Security.md](docs/Security.md) |
+| Architecture decision records | [docs/Decisions.md](docs/Decisions.md) |
+| Latency measurements | [docs/Measurements.md](docs/Measurements.md) |
+| Policy decision point and tool call checks (code) | [src/gate](src/gate), [rules/actions.example.json](rules/actions.example.json) |
+
+## 🧱 Architecture in one picture
+
+```mermaid
+flowchart TD
+  CH[Channels: chat, terminal, scripts] --> C[Controller: jobs, approvals, audit]
+  SES[Agent session: ephemeral container, no network] -->|one socket| BR[Broker: policy enforcement point]
+  BR --> PDP[Action rules: risk classes, root owned]
+  BR -->|inference, pinned host and model| M[Model API]
+  BR -->|allowed actions become jobs| C
+  C -->|approval request| CH
+```
+
+Four roles, kept apart on purpose:
+
+| Role | Question it answers | Holds authority |
+|---|---|---|
+| Agent session | What should be done to answer this? | None |
+| Broker | May this request leave the sandbox, in this form, within budget? | Network and credentials |
+| Action rules | Is this action allowed now, automatically or only with approval? | Policy |
+| Controller | Which jobs exist, in which state, who approved them? | State and audit |
+
+## 🔐 Design decisions
+
+1. **Sessions are disposable.** One rootless container per question or terminal session. No network, read only root, no capabilities, resource limits. State lives outside.
+2. **One socket out.** The session talks to a broker. The broker pins the model and the provider host, rebuilds every tool call from known fields and enforces a daily budget.
+3. **Risk classes, not trust.** Actions are R0 (read), R1 (reversible, pre approved), R2 (needs owner approval per job), R3 (never from a session). An unlisted action is denied.
+4. **Fail closed.** A missing, writable or malformed rule file denies every action.
+5. **No approval path for the agent.** The approval operation has no network or socket route. It exists only on the host console.
+6. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
+
+## ▶️ Run the tests
+
+```bash
+python3 tests/test_gate.py
+```
+
+No dependencies beyond the Python standard library. The tests cover the rule file loader (shape, size, symlink and ownership refusal), the decision function, strict tool call rebuilding and the tolerant history cleaner.
+
+## 📁 Source code
+
+| File | Purpose |
+|---|---|
+| `src/gate/policy.py` | Rule file loader and decision function |
+| `src/gate/toolcalls.py` | Strict rebuild and tolerant cleaning of tool calls |
+| `rules/actions.example.json` | Example rule file with all risk classes |
+| `tests/test_gate.py` | Unit tests |
+
+## 🔗 Related work
+
+[AI Agent Security Lab](https://github.com/daniel-ploetzl/ai-agent-security-lab): a C gateway with tests, built to study the same problem from the systems side.
+
+## ⚠️ Scope
+
+Design level limitations are listed in [docs/Security.md](docs/Security.md). Figures in [docs/Measurements.md](docs/Measurements.md) are from this deployment and not a benchmark.
