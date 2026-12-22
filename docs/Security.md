@@ -40,3 +40,4 @@ A control is only called working when a committed evidence directory shows it, w
 4. Root on the host can read the provider credential.
 5. One shared user identity runs several services. Separation is planned.
 6. Time boxed grants for R2 actions are designed and not built.
+7. A session's own startup ordering, where it depends on the service manager, has previously been assumed rather than verified; ADR-008 addresses one such case by having the session wait on its real precondition instead.

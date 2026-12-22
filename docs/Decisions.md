@@ -58,3 +58,11 @@ Each record states context, decision and the cost accepted.
 **Decision.** Tiered workers on a dedicated virtual machine, scoped repository credentials, branch only rights, owner merges.
 
 **Cost.** A second machine to operate. Not accepted until the first worker is assessed with the catalogue in the private repository.
+
+## ADR-008 Boundary retry over orchestration ordering (accepted)
+
+**Context.** A session reaches the broker through a bind-mounted socket. The host path is only guaranteed to exist once the service manager has finished its own startup sequence, which is not always as deterministic as its configuration implies: an ordering or dependency declaration between two units can fail to compose the way it reads, especially across an unplanned restart.
+
+**Decision.** The session itself waits, bounded, for the socket to exist before using it, instead of asking the orchestrator to guarantee the ordering. This is independent of *why* the precondition was briefly unmet, so it holds regardless of which startup-ordering assumption turns out to be wrong on a given boot.
+
+**Cost.** A short bounded wait on session start, and a clear, logged failure if that bound is exceeded, in exchange for not depending on orchestration guarantees that can silently fail to hold.
