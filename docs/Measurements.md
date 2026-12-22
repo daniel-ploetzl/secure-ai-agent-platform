@@ -27,4 +27,4 @@ Two laptops on the same network had very different latency to the server (averag
 
 ## 🧪 Test base
 
-22 test files run in CI. Controls are listed in [Security.md](Security.md) with the kind of evidence behind each.
+Controls are listed in [Security.md](Security.md) with the kind of evidence behind each.

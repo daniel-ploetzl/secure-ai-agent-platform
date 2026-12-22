@@ -4,7 +4,7 @@ An always available AI assistant platform, built so that **a manipulated agent c
 
 This repository holds the architecture, the security design, measurements and a small runnable extract of the policy code.
 
-> **Security principle:** nothing that must hold when the agent is manipulated runs inside the agent process.
+> **Security principle:** zero trust toward the agent. Nothing that must hold when the agent is manipulated runs inside the agent process. Every other component gets least privilege and least agency, and no network path is trusted by default.
 
 ## 📚 Contents
 
