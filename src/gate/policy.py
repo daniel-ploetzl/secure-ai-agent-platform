@@ -20,6 +20,10 @@ TOOL_NAME = re.compile(r'[a-z_]{1,32}')
 CLASSES = ('R0', 'R1', 'R2', 'R3')
 SESSION_CLASSES = ('R0', 'R1', 'R2')
 ACTION_NAME = re.compile(r'[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,3}')
+# The only check a component between a session and the controller makes on a job kind. Which kinds exist
+# is the rule file's to say; a copy of that list anywhere else drifts from it.
+KIND = re.compile(r'[a-z_]{1,32}')
+SUBMIT_PREFIX = 'jobs.submit.'
 
 
 class Refused(Exception):
@@ -95,3 +99,20 @@ def decide(rules, action, profile=None):
     if profile is not None and cls not in profile['classes']:
         return 'deny'
     return 'approve' if cls == 'R2' else 'allow'
+
+
+def valid_kind(kind):
+    """Shape only. A well formed kind the rule file does not list is refused by decide()."""
+    return isinstance(kind, str) and KIND.fullmatch(kind) is not None
+
+
+def submit_kinds(rules, classes=SESSION_CLASSES):
+    """The kinds a session with these classes may submit, from the rule file alone.
+
+    This is what the model is offered, so it is never offered a kind it would be refused. The class
+    filter can only narrow: R3 is outside SESSION_CLASSES and never appears, whatever is passed.
+    """
+    assert isinstance(rules, dict)
+    allowed = set(classes) & set(SESSION_CLASSES)
+    return {name[len(SUBMIT_PREFIX):] for name, cls in rules.items()
+            if name.startswith(SUBMIT_PREFIX) and cls in allowed}
