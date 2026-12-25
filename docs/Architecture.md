@@ -15,9 +15,9 @@ A private assistant that keeps working while the owner's devices are off, with t
 
 | Component | Responsibility | Notable constraints |
 |---|---|---|
-| Controller | Job queue, approvals, audit, system of record | No network, one local socket, peer credential check, bounded queue and message sizes |
-| Broker | Policy enforcement point between session and model | Pinned provider host and model, single tool offered, rebuilt tool calls, daily call budget, one process per connection under a CPU cap |
-| Action rules | Policy decision point | Root owned file, risk classes R0 to R3, fail closed |
+| Controller | Job queue, approvals, grants, audit, system of record | No network, one local socket, peer credential check, bounded queue and message sizes, approvals bound to the request digest with an expiry, audit kept apart from job retention |
+| Broker | Policy enforcement point between session and model | Pinned provider host and model, session identified by token, tools bounded by the session's profile in both directions, rebuilt tool calls, daily call budget, one process per connection under a CPU cap |
+| Action rules | Policy decision point | Root owned file, risk classes R0 to R3 and session profiles, fail closed, one shared loader for every component |
 | Session | Agent harness running the framework | Rootless container per session, no network, read only root, capabilities dropped, PID and memory limits |
 | Channel adapters | Chat and terminal front ends | Pinned devices, loopback only, size limits |
 
@@ -27,11 +27,15 @@ A private assistant that keeps working while the owner's devices are off, with t
 
 **Terminal session.** The line editor runs on the user's machine and sends one JSON line per question over SSH. The session on the server keeps the conversation in memory only. The server removes control characters from replies, the client removes them again.
 
+**Session identity.** The launcher writes a record naming the session's profile on the host and mounts it read-only into the container. Every request carries the token from it, and the broker resolves the profile from the host side record. The session cannot name its own profile.
+
 **Action.** The model may request an action through the single offered tool. The broker maps it to a name such as `jobs.submit.<kind>`, checks it against the rule file, and forwards it to the controller. Class R2 actions wait in `awaiting_approval` until the owner decides on the host console.
 
 ## 🧪 Tolerant inside, strict at the boundary
 
-The agent framework may keep tool calls the model invented. The session proxy removes calls to tools that were not offered, and their results, before forwarding. The broker stays strict and refuses any history that names an unknown tool. The tolerant stage removes the cause of retries. The strict stage keeps the guarantee. See `src/gate/toolcalls.py`.
+The agent framework may keep tool calls the model invented. The session proxy removes calls to tools that were not offered, and their results, before forwarding. The broker stays strict and refuses any history that names an unknown tool. The tolerant stage removes the cause of retries. The strict stage keeps the guarantee.
+
+That arrangement had a gap that a test exposed: the model's own answer was not checked, so an invented call reached the agent first and was only removed afterwards, and the request rebuilt from that history was still rejected by the provider, retried by the agent for five minutes. The broker now screens the answer as well and ends such a turn itself, so the agent never holds a call to a tool outside its profile. One predicate decides tool use at all three points. See `src/gate/toolcalls.py`.
 
 ## 🧱 Why a rootless container runtime, not a microVM
 

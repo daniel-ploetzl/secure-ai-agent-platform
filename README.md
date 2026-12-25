@@ -45,7 +45,10 @@ Four roles, kept apart on purpose:
 4. **Risk classes, not trust.** Actions are R0 (read), R1 (reversible, pre approved), R2 (needs owner approval per job), R3 (never from a session). An unlisted action is denied.
 5. **Fail closed.** A missing, writable or malformed rule file denies every action.
 6. **No approval path for the agent.** The approval operation has no network or socket route. It exists only on the host console.
-7. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
+7. **An approval is bound to what was approved.** It carries the request's digest and a fifteen minute expiry, checked again when the job runs. Grants for known work are bounded, console-only and use the same single writer.
+8. **Every session is identified.** A launcher-issued token on a read-only mount selects a profile that bounds the session's tools and risk classes.
+9. **The host checks the model's answer, not only what it was offered.** A tool call outside the profile ends the turn at the broker, before the agent holds it.
+10. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
 
 ## ▶️ Run the tests
 
@@ -53,15 +56,15 @@ Four roles, kept apart on purpose:
 python3 tests/test_gate.py
 ```
 
-No dependencies beyond the Python standard library. The tests cover the rule file loader (shape, size, symlink and ownership refusal), the decision function, strict tool call rebuilding and the tolerant history cleaner.
+No dependencies beyond the Python standard library. The tests cover the rule file loader (shape, size, symlink and ownership refusal), session profiles, the decision function with and without a profile, screening of the model's answer, strict tool call rebuilding and the tolerant history cleaner.
 
 ## 📁 Source code
 
 | File | Purpose |
 |---|---|
-| `src/gate/policy.py` | Rule file loader and decision function |
-| `src/gate/toolcalls.py` | Strict rebuild and tolerant cleaning of tool calls |
-| `rules/actions.example.json` | Example rule file with all risk classes |
+| `src/gate/policy.py` | Rule file loader, session profiles and decision function |
+| `src/gate/toolcalls.py` | One tool predicate, screening of the model's answer, strict rebuild and tolerant cleaning of tool calls |
+| `rules/actions.example.json` | Example rule file with risk classes and a session profile |
 | `tests/test_gate.py` | Unit tests |
 
 ## 🔗 Related work

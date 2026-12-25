@@ -25,6 +25,14 @@ The client prints a dim timing line under every answer: before model, model, aft
 
 Two laptops on the same network had very different latency to the server (average 162 ms against 67 ms, equal minimum 38 ms). The minimum being equal pointed at a delay that was added, not at distance. WiFi power save on the slower machine batched packets to the access point beacon interval. An A, B, A, B test on one network confirmed it: about 195 ms with power save on and 67 to 100 ms with it off. The fix is a configuration drop in that survives reconnects, with a verification test.
 
+## 🛑 Stopping a session, before and after
+
+| Case | Before | After | Cause and fix |
+|---|---|---|---|
+| Restart of a pre-started session | 90 s, container left running | 2 s, container exits | The interpreter is PID 1 inside the container, and the kernel discards a SIGTERM that PID 1 has no handler for. The container is not in the service's control group under a rootless runtime, so the service manager cannot reach it. A SIGTERM handler in the client fixes both |
+| A session under an unusable profile | about 170 s of retries, then a manual interrupt | one line, at once | The client checks its session with one cheap call before the agent starts |
+| The model calling a tool outside its profile | up to 322 s of retries | one finished turn in under a second | The broker screens the model's answer and ends the turn itself |
+
 ## 🧪 Test base
 
 Controls are listed in [Security.md](Security.md) with the kind of evidence behind each.
