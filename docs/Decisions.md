@@ -119,3 +119,19 @@ Each record states context, decision and the cost accepted.
 
 **Cost.** A turn in which the model reaches for a wrong tool ends with the refusal instead of recovering on a later iteration.
 
+
+## ADR-015 One list of job kinds, and each session is offered its own (accepted)
+
+**Context.** The rule file was already the one place where permissions are set, but five more copies of the list of job kinds remained: the tool schema offered to the model, the bridge the broker relays through, the mobile endpoint, the chat adapter and the worker's output selection, which returned one kind's data for any kind it did not name. None was a security boundary, because the controller decides every submission from the rule file. They were a drift hazard, and it showed on the first live run of two new read kinds: the broker offered and accepted them, and the bridge refused them in every session. The unit tests passed because they replaced the bridge with a stub.
+
+**Decision.** The rule file is the only list of which kinds exist and what class each has. The broker builds the tool offered to the model per request from the kinds the session's profile may submit, so a read only session is offered only the read kinds and a console-only kind is never offered at all. Every component between a session or the phone and the controller checks only the shape of a kind. The worker's output for each kind is defined in one table; a kind with no entry fails instead of returning another kind's data, and a test keeps the table and the rule file in step. A second test sends every offered kind through the real bridge, the seam the stubbed tests missed. See `submit_kinds()` and `valid_kind()` in `src/gate/policy.py`.
+
+**Cost.** A new kind is three pieces deployed in order: a field in the collector's report, its output entry, its rule file line. The shape check passes a well formed kind the rule file does not list; the controller refuses it, as it did before.
+
+## ADR-016 The worker is woken by a hint, and the queue decides (accepted)
+
+**Context.** The worker ran once a minute, took one job per run, and its timer coalesced by up to a minute. A session asked to run two jobs made 7 model requests in 19 seconds polling the job status, reached its limit of 6 tool rounds and never answered; the jobs finished one to three minutes later. Raising the limit alone would have cost up to about 70 requests per question against a daily cap of 200. A timer every 10 seconds would still have left each job waiting, and holding a status call open until a job finished would have been custom waiting code.
+
+**Decision.** A path unit of the service manager starts the worker when a hint file exists. The controller sets the hint after committing a job into the queued state, from one function. The hint carries nothing and authorises nothing: the queue stays the record, every job is checked as before, and the minute timer remains as a backstop, so a lost hint delays a job and never runs one. The worker clears the hint before anything that can fail and before every check for the next job, drains at most eight jobs within ten seconds, and sets the hint again only when it stopped at a bound. See `src/gate/wake.py`.
+
+**Cost.** The service manager's default start limit was found the hard way: ten submissions in three seconds started the worker once per job, the sixth start hit the limit of five in ten seconds, and the path unit failed and stayed failed until reset. No job was lost. Because a failing run now clears the hint first and cannot loop, the limit was raised to sixty in ten seconds. Freshness is unchanged: the worker reads a report refreshed every five minutes, and each result carries its collection time.

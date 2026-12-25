@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-from gate import policy, toolcalls  # noqa: E402
+from gate import policy, toolcalls, wake  # noqa: E402
 
 EXAMPLE = os.path.join(os.path.dirname(__file__), '..', 'rules', 'actions.example.json')
 ALLOWED = frozenset({'jobs'})
@@ -155,6 +155,109 @@ class ScreenCompletionTest(unittest.TestCase):
         self.assertEqual(refused, ['?'])
         self.assertNotIn('rm -rf', out['choices'][0]['message']['content'])
 
+
+
+class OfferedKindsTest(unittest.TestCase):
+    def setUp(self):
+        self.rules = policy.load_rules(EXAMPLE, check_owner=False)
+        self.profiles = policy.load_profiles(EXAMPLE, check_owner=False)
+
+    def test_each_profile_is_offered_exactly_its_kinds(self):
+        self.assertEqual(policy.submit_kinds(self.rules, self.profiles['chat']['classes']),
+                         {'failed_units', 'disk_usage', 'health_summary', 'health_snapshot'})
+        self.assertEqual(policy.submit_kinds(self.rules, self.profiles['readonly']['classes']),
+                         {'failed_units', 'disk_usage'})
+
+    def test_a_console_only_kind_is_never_offered(self):
+        self.assertNotIn('deploy', policy.submit_kinds(self.rules))
+        self.assertEqual(policy.submit_kinds(self.rules, ('R3',)), set())
+
+    def test_a_new_rule_file_entry_is_offered_with_no_code_change(self):
+        rules = dict(self.rules, **{'jobs.submit.backup_age': 'R0'})
+        self.assertIn('backup_age', policy.submit_kinds(rules, ('R0',)))
+
+    def test_only_the_shape_of_a_kind_is_checked_outside_the_rule_file(self):
+        self.assertTrue(policy.valid_kind('backup_age'))
+        for kind in ('Backup', '../x', 'a' * 33, '', 'x;id', None, 7):
+            self.assertFalse(policy.valid_kind(kind), kind)
+        self.assertEqual(policy.decide(self.rules, 'jobs.submit.backup_age'), 'deny')
+
+
+class Hint:
+    def __init__(self):
+        self.present = False
+
+    def set(self):
+        self.present = True
+
+    def clear(self):
+        self.present = False
+
+
+class Queue:
+    def __init__(self, jobs, hint):
+        self.jobs, self.done, self.hint = list(jobs), [], hint
+
+    def submit(self, job):
+        self.jobs.append(job)
+        self.hint.set()
+
+    def run_one(self):
+        if not self.jobs:
+            return False
+        self.done.append(self.jobs.pop(0))
+        return True
+
+
+class WakeTest(unittest.TestCase):
+    def test_one_run_drains_the_queue_and_clears_the_hint(self):
+        hint = Hint()
+        queue = Queue(range(3), hint)
+        hint.set()
+        self.assertEqual(wake.drain(queue.run_one, hint), 'empty')
+        self.assertEqual(queue.done, [0, 1, 2])
+        self.assertFalse(hint.present)
+
+    def test_the_batch_bound_leaves_the_hint_for_the_next_run(self):
+        hint = Hint()
+        queue = Queue(range(10), hint)
+        self.assertEqual(wake.drain(queue.run_one, hint), 'bound')
+        self.assertEqual(len(queue.done), wake.BATCH)
+        self.assertTrue(hint.present)
+        self.assertEqual(wake.drain(queue.run_one, hint), 'empty')
+        self.assertEqual(len(queue.done), 10)
+
+    def test_the_deadline_stops_the_run_and_leaves_the_hint(self):
+        hint = Hint()
+        queue = Queue(range(3), hint)
+        clock = iter([0.0, wake.DEADLINE])
+        self.assertEqual(wake.drain(queue.run_one, hint, clock=lambda: next(clock)), 'bound')
+        self.assertEqual(queue.done, [0])
+        self.assertTrue(hint.present)
+
+    def test_a_job_queued_after_the_last_check_keeps_its_hint(self):
+        # The race the ordering closes. Fails if the hint is cleared after the check instead of before.
+        hint = Hint()
+        queue = Queue([0], hint)
+
+        def run_one():
+            found = queue.run_one()
+            if not found:
+                queue.submit(1)     # arrives between the empty check and the worker's exit
+            return found
+        self.assertEqual(wake.drain(run_one, hint), 'empty')
+        self.assertTrue(hint.present)
+        self.assertEqual(queue.jobs, [1])
+
+    def test_a_run_that_fails_leaves_no_hint_to_loop_on(self):
+        hint = Hint()
+        hint.set()
+
+        def broken():
+            raise OSError('queue unavailable')
+        with self.assertRaises(OSError):
+            wake.drain(broken, hint)
+        self.assertFalse(hint.present)
 
 if __name__ == '__main__':
     unittest.main()

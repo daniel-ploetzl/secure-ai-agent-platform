@@ -3,10 +3,14 @@
   "actions": {
     "jobs.list": {"class": "R0"},
     "jobs.status": {"class": "R0"},
+    "jobs.submit.failed_units": {"class": "R0"},
+    "jobs.submit.disk_usage": {"class": "R0"},
     "jobs.submit.health_summary": {"class": "R1"},
-    "jobs.submit.health_snapshot": {"class": "R2"}
+    "jobs.submit.health_snapshot": {"class": "R2"},
+    "jobs.submit.deploy": {"class": "R3"}
   },
   "profiles": {
-    "chat": {"tools": ["jobs"], "classes": ["R0", "R1", "R2"]}
+    "chat": {"tools": ["jobs"], "classes": ["R0", "R1", "R2"]},
+    "readonly": {"tools": ["jobs"], "classes": ["R0"]}
   }
 }

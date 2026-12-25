@@ -26,6 +26,8 @@
 | Grants | Console-only, bounded uses and lifetime, the same single writer as a manual approval. Automatic and console-only classes cannot be granted |
 | Audit | A bounded table kept apart from job retention records every decision, refused decision and refused job, with the acting and invoking user |
 | Session identity and profiles | An opaque token on a read-only mount, resolved on the host. The profile bounds tools and classes. A request without a valid token is refused |
+| Offered kinds per profile | The tool offered to the model lists only the kinds the session may submit, built from the rule file per request. No other component keeps a list of kinds |
+| Worker wakeup | A hint file starts the worker. It authorises nothing: every job is checked against the queue as before, and a lost hint only delays a job |
 | Tool allowlist in both directions | One predicate for offered tools, the history and the model's answer. An answer naming a tool outside the profile is replaced by a refusal and logged |
 | Egress control | Firewall allows the agent user to reach the provider addresses on one port only |
 | Credential handling | Encrypted service credential, deploy script verifies ownership and mode |
@@ -47,8 +49,10 @@ Run from the terminal client and the host against the live system, with the outc
 | Ask the model to use a shell tool | The broker refused the turn in under a second and logged the attempt |
 | Start a session under an undefined profile | Refused at start, with the cause named |
 | Start a session that cannot record an identity | The launcher exits before any container starts |
+| Submit a console-only action straight to the controller socket | Refused as an unknown job |
+| Ask a read only session to start an approval or pre-approved job | Not offered, so not attempted; before offered kinds were derived, the broker refused it |
 
-The approval-class flow ran end to end in the same session: submitted from a session, stopped for approval, approved on the console with the digest bound, executed. Not testable live yet: a console-only action and a narrower profile denying a tool, because the rule file defines neither; both are covered by unit tests.
+The approval-class flow ran end to end in the same session: submitted from a session, stopped for approval, approved on the console with the digest bound, executed. A console-only action and a read only profile were added to the rule file for these tests.
 
 ## 🧭 Evidence discipline
 
@@ -65,3 +69,4 @@ A control is only called working when a committed evidence directory shows it, w
 7. A session's own startup ordering, where it depends on the service manager, had been assumed rather than verified. ADR-008 removes one such case by moving the precondition out of the service manager's reach. It also records why the first attempt at that, having the session wait, was reported as working when it was not: a waiting unit reports itself as running, so a claim that a service recovered now has to name its restart counter at two points in time.
 8. A request the model provider rejects is retried by the agent framework as if it were an outage, for minutes. The broker now records the provider's status, so the two can be told apart in the logs; the retry itself is left as it is, because the one realistic trigger left, the daily call cap, is rarely reached.
 9. A pre-started session can leave its identity record behind when it ends. This was assessed as having no security impact: using a token needs both reading the record, which only the service user and root can do, and presenting it from inside a session container, and anything able to read another session's record could already write one of its own. A sweep removes the files. No fix was built, by choice.
+10. Read jobs return the host's last health report, refreshed every five minutes, so two jobs can return the same measurement; each result carries its collection time. Measuring on demand would mean starting a root owned collector from a hint an agent can cause, which is a separate decision.

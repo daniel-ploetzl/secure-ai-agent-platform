@@ -33,6 +33,13 @@ Two laptops on the same network had very different latency to the server (averag
 | A session under an unusable profile | about 170 s of retries, then a manual interrupt | one line, at once | The client checks its session with one cheap call before the agent starts |
 | The model calling a tool outside its profile | up to 322 s of retries | one finished turn in under a second | The broker screens the model's answer and ends the turn itself |
 
+## 🔔 Waiting for a job, before and after
+
+| Case | Before | After | Cause and fix |
+|---|---|---|---|
+| A session asked to run two jobs and report | 7 model requests in 19 s, then out of tool rounds with no answer; jobs done 1 to 3 minutes later | 3 model requests, answer 5 s after submission | The worker ran once a minute, one job per run, on a timer that coalesces by up to a minute. A path unit now starts it when a job is queued |
+| Ten submissions in 3 s | 6 done, the path unit failed on the start limit and stayed failed | all 10 done in 3 s, 7 worker starts | Each submission arrived after the previous run had exited. A failing run now cannot loop, so the start limit was raised |
+
 ## 🧪 Test base
 
 Controls are listed in [Security.md](Security.md) with the kind of evidence behind each.

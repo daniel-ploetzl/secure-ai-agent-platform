@@ -14,7 +14,7 @@ This repository holds the architecture, the security design, measurements and a 
 | Threats, controls and design level limitations | [docs/Security.md](docs/Security.md) |
 | Architecture decision records | [docs/Decisions.md](docs/Decisions.md) |
 | Latency measurements | [docs/Measurements.md](docs/Measurements.md) |
-| Policy decision point and tool call checks (code) | [src/gate](src/gate), [rules/actions.example.json](rules/actions.example.json) |
+| Policy decision point, tool call checks and the worker wakeup (code) | [src/gate](src/gate), [rules/actions.example.json](rules/actions.example.json) |
 
 ## 🧱 Architecture in one picture
 
@@ -48,7 +48,9 @@ Four roles, kept apart on purpose:
 7. **An approval is bound to what was approved.** It carries the request's digest and a fifteen minute expiry, checked again when the job runs. Grants for known work are bounded, console-only and use the same single writer.
 8. **Every session is identified.** A launcher-issued token on a read-only mount selects a profile that bounds the session's tools and risk classes.
 9. **The host checks the model's answer, not only what it was offered.** A tool call outside the profile ends the turn at the broker, before the agent holds it.
-10. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
+10. **Offered only what it may do.** The tool the model sees is built per session from the rule file, so it is never offered a kind it would be refused. The rule file is the only list of kinds; everything between a session and the controller checks only a kind's shape.
+11. **Event driven, not polled.** A queued job wakes the worker through a hint file a path unit watches. The hint authorises nothing; the queue decides and a minute timer is the backstop.
+12. **Published guidance.** The structure follows the Agents Rule of Two (never combine untrusted input, sensitive data and external action in one component), information flow control and CaMeL style separation of planning from untrusted data.
 
 ## ▶️ Run the tests
 
@@ -56,15 +58,16 @@ Four roles, kept apart on purpose:
 python3 tests/test_gate.py
 ```
 
-No dependencies beyond the Python standard library. The tests cover the rule file loader (shape, size, symlink and ownership refusal), session profiles, the decision function with and without a profile, screening of the model's answer, strict tool call rebuilding and the tolerant history cleaner.
+No dependencies beyond the Python standard library. The tests cover the rule file loader (shape, size, symlink and ownership refusal), session profiles, the decision function with and without a profile, the kinds each profile is offered, screening of the model's answer, strict tool call rebuilding, the tolerant history cleaner, and the worker wakeup: draining, both bounds, the lost wakeup race and a failing run.
 
 ## 📁 Source code
 
 | File | Purpose |
 |---|---|
-| `src/gate/policy.py` | Rule file loader, session profiles and decision function |
+| `src/gate/policy.py` | Rule file loader, session profiles, decision function and the kinds a profile is offered |
 | `src/gate/toolcalls.py` | One tool predicate, screening of the model's answer, strict rebuild and tolerant cleaning of tool calls |
-| `rules/actions.example.json` | Example rule file with risk classes and a session profile |
+| `src/gate/wake.py` | Draining the job queue on a wakeup hint without losing a wakeup |
+| `rules/actions.example.json` | Example rule file with all four risk classes and two session profiles |
 | `tests/test_gate.py` | Unit tests |
 
 ## 🔗 Related work

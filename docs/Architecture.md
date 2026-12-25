@@ -15,7 +15,7 @@ A private assistant that keeps working while the owner's devices are off, with t
 
 | Component | Responsibility | Notable constraints |
 |---|---|---|
-| Controller | Job queue, approvals, grants, audit, system of record | No network, one local socket, peer credential check, bounded queue and message sizes, approvals bound to the request digest with an expiry, audit kept apart from job retention |
+| Controller | Job queue, approvals, grants, audit, system of record | No network, one local socket, peer credential check, bounded queue and message sizes, approvals bound to the request digest with an expiry, audit kept apart from job retention, worker woken when a job is queued with a minute timer as backstop |
 | Broker | Policy enforcement point between session and model | Pinned provider host and model, session identified by token, tools bounded by the session's profile in both directions, rebuilt tool calls, daily call budget, one process per connection under a CPU cap |
 | Action rules | Policy decision point | Root owned file, risk classes R0 to R3 and session profiles, fail closed, one shared loader for every component |
 | Session | Agent harness running the framework | Rootless container per session, no network, read only root, capabilities dropped, PID and memory limits |
@@ -29,7 +29,7 @@ A private assistant that keeps working while the owner's devices are off, with t
 
 **Session identity.** The launcher writes a record naming the session's profile on the host and mounts it read-only into the container. Every request carries the token from it, and the broker resolves the profile from the host side record. The session cannot name its own profile.
 
-**Action.** The model may request an action through the single offered tool. The broker maps it to a name such as `jobs.submit.<kind>`, checks it against the rule file, and forwards it to the controller. Class R2 actions wait in `awaiting_approval` until the owner decides on the host console.
+**Action.** The model may request an action through the single offered tool, which lists only the kinds the session's profile may submit. The broker maps it to a name such as `jobs.submit.<kind>`, checks it against the rule file, and forwards it to the controller. A queued job wakes the worker at once; it reads the host's health report and returns only the fields of its kind. Class R2 actions wait in `awaiting_approval` until the owner decides on the host console.
 
 ## 🧪 Tolerant inside, strict at the boundary
 
