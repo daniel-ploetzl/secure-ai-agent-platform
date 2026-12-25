@@ -32,7 +32,9 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(policy.decide({'money.send': 'R3'}, 'money.send'), 'deny')
 
     def test_defective_files_refuse(self):
-        bad = ['{', '[]', {'version': 2, 'actions': {'a': {'class': 'R0'}}},
+        # Version 2 is valid since session profiles were added; 3 and a string are not.
+        bad = ['{', '[]', {'version': 3, 'actions': {'a': {'class': 'R0'}}},
+               {'version': '2', 'actions': {'a': {'class': 'R0'}}},
                {'version': 1, 'actions': {}}, {'version': 1, 'actions': {'A': {'class': 'R0'}}},
                {'version': 1, 'actions': {'a': {'class': 'R9'}}},
                {'version': 1, 'actions': {'a': {'class': 'R0', 'x': 1}}},
@@ -82,6 +84,76 @@ class ToolCallTest(unittest.TestCase):
     def test_drop_keeps_valid_calls(self):
         history = [{'role': 'assistant', 'content': None, 'tool_calls': [call('jobs')]}]
         self.assertEqual(toolcalls.drop_unknown_tools(history, ALLOWED), history)
+
+
+class ProfileTest(unittest.TestCase):
+    def write_profiles(self, profiles, version=2):
+        data = {'version': version, 'actions': {'jobs.list': {'class': 'R0'}}}
+        if profiles is not None:
+            data['profiles'] = profiles
+        return write(data)
+
+    def test_example_defines_the_chat_profile(self):
+        profiles = policy.load_profiles(EXAMPLE, check_owner=False)
+        self.assertEqual(profiles['chat'], {'tools': ('jobs',), 'classes': ('R0', 'R1', 'R2')})
+
+    def test_a_version_1_file_defines_no_profile(self):
+        path = self.write_profiles(None, version=1)
+        self.assertEqual(policy.load_profiles(path, check_owner=False), {})
+        os.unlink(path)
+
+    def test_defective_profiles_refuse(self):
+        bad = [{'Chat': {'tools': [], 'classes': ['R0']}},
+               {'chat': {'tools': ['jobs']}},
+               {'chat': {'tools': 'jobs', 'classes': ['R0']}},
+               {'chat': {'tools': ['two words'], 'classes': ['R0']}},
+               {'chat': {'tools': [], 'classes': []}},
+               {'chat': {'tools': [], 'classes': ['R3']}},
+               {f'p{i}': {'tools': [], 'classes': ['R0']} for i in range(9)}]
+        for profiles in bad:
+            path = self.write_profiles(profiles)
+            with self.subTest(profiles=profiles), self.assertRaises((policy.Refused, ValueError)):
+                policy.load_profiles(path, check_owner=False)
+            os.unlink(path)
+
+    def test_a_class_outside_the_profile_is_denied(self):
+        rules = policy.load_rules(EXAMPLE, check_owner=False)
+        narrow = {'tools': ('jobs',), 'classes': ('R0', 'R1')}
+        self.assertEqual(policy.decide(rules, 'jobs.submit.health_snapshot', narrow), 'deny')
+        self.assertEqual(policy.decide(rules, 'jobs.submit.health_summary', narrow), 'allow')
+
+
+class ScreenCompletionTest(unittest.TestCase):
+    def answer(self, *names, content=None):
+        calls = [{'id': f'call{i:05d}x', 'type': 'function',
+                  'function': {'name': n, 'arguments': '{}'}} for i, n in enumerate(names)]
+        message = {'role': 'assistant', 'content': content}
+        if calls:
+            message['tool_calls'] = calls
+        return {'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if calls else 'stop'}],
+                'usage': {'prompt_tokens': 10, 'completion_tokens': 2}}
+
+    def test_an_allowed_call_passes_unchanged(self):
+        obj = self.answer('jobs')
+        self.assertEqual(toolcalls.screen_completion(obj, ALLOWED), (obj, []))
+
+    def test_a_call_outside_the_profile_ends_the_turn(self):
+        out, refused = toolcalls.screen_completion(self.answer('terminal'), ALLOWED)
+        self.assertEqual(refused, ['terminal'])
+        self.assertEqual(out['choices'][0]['finish_reason'], 'stop')
+        self.assertNotIn('tool_calls', out['choices'][0]['message'])
+        self.assertIn('Nothing was run', out['choices'][0]['message']['content'])
+        self.assertEqual(out['usage'], {'prompt_tokens': 10, 'completion_tokens': 2})
+
+    def test_a_mixed_turn_is_refused_whole(self):
+        out, refused = toolcalls.screen_completion(self.answer('jobs', 'terminal'), ALLOWED)
+        self.assertEqual(refused, ['terminal'])
+        self.assertNotIn('tool_calls', out['choices'][0]['message'])
+
+    def test_a_hostile_name_is_not_echoed(self):
+        out, refused = toolcalls.screen_completion(self.answer('rm -rf / ; echo x'), ALLOWED)
+        self.assertEqual(refused, ['?'])
+        self.assertNotIn('rm -rf', out['choices'][0]['message']['content'])
 
 
 if __name__ == '__main__':

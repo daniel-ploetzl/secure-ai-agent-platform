@@ -76,3 +76,46 @@ Each record states context, decision and the cost accepted.
 **Decision.** One shared module, installed root-owned, holds the rule file's location, its validation and the mapping from risk class to behaviour. Both the enforcement component and the controller import it. The controller derives its allowed actions from the file and the starting state from the class alone. The enforcement component keeps only a shape check, bounded in length and character set, so a request value cannot widen the action name it is interpolated into; the file decides whether the action exists. A missing or defective rule file denies everything in both components.
 
 **Cost.** One more installed file, which both components depend on: a component deployed without it denies every action, so the deploy phases install it and the verification step checks it is present, correctly owned and identical to the source. In exchange, adding or reclassifying an action is one entry in one file, and the test that asserted the copies agreed becomes a test that one file drives both components, written against an action that appears in no source file at all.
+
+## ADR-010 An approval is bound to what was approved, and expires (accepted)
+
+**Context.** An approval was a state change on a job row. Nothing recorded what had been approved, so a row edited after approval would still run, and an approval given today stayed valid forever.
+
+**Decision.** Every job records the canonical text of its request and that text's digest at submission. An approval binds the digest and an expiry of fifteen minutes. At execution the worker checks the class from the rule file, that the stored request still matches its digest, and for an approval-class job that a matching, unexpired approval exists. The integrity check applies to every class, not only to approval-class jobs: an edit that changed an approval-class job into an automatic one would otherwise have removed the approval requirement altogether.
+
+**Cost.** Requests submitted before this change carry no digest and cannot be approved, only denied and resubmitted. A denial therefore has to stay possible on such a row, which it does.
+
+## ADR-011 The audit outlives the rows it describes (accepted)
+
+**Context.** Retention deletes finished jobs to keep the queue bounded. Approvals, denials and refusals were visible only on those rows, so the record of who decided what disappeared with them, and the approving actor was not recorded at all.
+
+**Decision.** A separate, bounded audit table records every decision, every refused decision and every job the worker would not run, with the acting user and, when the console was reached through `sudo`, the invoking user as well. Retention never touches it. A refused decision is recorded too, because who tried matters as much as who approved.
+
+**Cost.** One more table with its own bound. An audit write that fails is reported but does not undo the decision it describes.
+
+## ADR-012 A grant is an automatic approver, not a bypass (accepted)
+
+**Context.** Every approval-class action needed the owner at a prompt, one job at a time. During a known piece of work that is friction without a safety gain.
+
+**Decision.** The owner can create a grant on the console: one action, a number of uses and a lifetime, all bounded. A job admitted by a grant receives an approval through the same single writer as a manual one, so the worker needs no special case and the approval's expiry never outlives the grant. Automatic classes and the console-only class cannot be granted, and no socket operation creates, lists or revokes a grant.
+
+**Cost.** Two paths now lead to an approval, manual and granted. They were first built as two writers of the same fields with a test asserting that they agreed; that was a design flaw and was collapsed into one function that is the only code writing those fields, with a test that fails if a second one appears.
+
+## ADR-013 A session is identified by a token it is handed, and bounded by a profile (accepted)
+
+**Context.** A session had no identity. Every session had the same permissions, compiled into the enforcement component, so changing what a session may do meant changing code. Three things the injection hardening record asks for are per session and had nowhere to live: a taint label, a call budget and a token budget.
+
+**Decision.** Profiles live in the same rule file as the actions and name the tools a session may be offered and the classes it may trigger. The launcher names the profile and writes a record on the host; the session is handed an opaque token on a read-only mount and presents nothing else, so it cannot widen its own permissions by what it sends. A request without a valid token is refused, and a launcher that cannot record an identity does not start a session. The record directory was added to the launchers' writable paths rather than relaxing the enforcement component's view of the filesystem, which is the least trusted of the components involved.
+
+**Cost.** The token was optional for one deploy, because the enforcement component rejected unexpected keys and neither side could go live first; that transition was closed once both were. The client checks its own session with one cheap call before the agent starts, because the agent framework retries any endpoint failure as transient, and an unusable session would otherwise cost minutes of retries instead of one error.
+
+## ADR-014 The host enforces the tool allowlist on what the model emits (accepted)
+
+**Context.** Tool names were checked on what is offered to the model and on calls in the history, not on the model's answer. In an adversarial test a model offered one tool called a shell tool. Nothing ran, because the agent framework had no such tool registered, but that registry was the only control and it sits inside the least trusted component. In an earlier run the same kind of invented call, removed from the history by the tolerant stage, still ended in five minutes of retries.
+
+**Decision.** One predicate decides tool use wherever a tool name appears: offered, in the history, and in the model's answer. An answer naming a tool outside the session's profile is replaced by a finished assistant turn from the broker that says what was asked for and that nothing was run, and the event is logged. A finished turn rather than an error, because an error would be retried. A turn that mixes an allowed and a disallowed call is refused whole.
+
+**Two tools were assessed first,** so as not to build a control where an existing one would do: an agent monitoring service that grades trajectories with a model, and a harness configuration bundle with a static configuration scanner. The first needs an integration for this agent framework and a grading backend with network access, and answers probabilistically a question a set membership test answers exactly; the second scans a different harness's configuration formats. Neither enforces an allowlist on this agent's answers.
+
+**Cost.** A turn in which the model reaches for a wrong tool ends with the refusal instead of recovering on a later iteration.
+
