@@ -33,6 +33,13 @@ Two laptops on the same network had very different latency to the server (averag
 | A session under an unusable profile | about 170 s of retries, then a manual interrupt | one line, at once | The client checks its session with one cheap call before the agent starts |
 | The model calling a tool outside its profile | up to 322 s of retries | one finished turn in under a second | The broker screens the model's answer and ends the turn itself |
 
+## 🚫 Refused requests, before and after
+
+| Case | Before | After | Cause and fix |
+|---|---|---|---|
+| The provider's usage limit is reached | At least 10 refused requests in under three minutes for one question, no usable answer | One request, one line naming the limit | Every failure reached the agent as a server error and was retried as an outage. Refusals now pass through with their own status, which the agent framework does not retry |
+| The broker's own daily cap is reached | Retried as an outage for minutes against a limit that lifts at midnight | One request refused in 3 ms with no provider connection, not counted, one line naming the cap | The cap was raised as a fault. It is now returned as a limit and passed on as final |
+
 ## 🔔 Waiting for a job, before and after
 
 | Case | Before | After | Cause and fix |
